@@ -11,7 +11,25 @@ object ResolutionControl {
     const val KEY_TILE_SET = "tile_resolution_set"
 
     /** All resolutions shown in the UI (the "master" list). */
-    fun allResolutions(): List<Resolution> = DefaultResolutions.all
+    fun allResolutions(context: Context): List<Resolution> =
+        DefaultResolutions.forDevice(getDevice(context))
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun getDevice(context: Context): String = prefs(context).getString("device", null) ?: "P26"
+
+    fun setDevice(context: Context, device: String) {
+        prefs(context).edit { putString("device", device).putInt(KEY_INDEX, 0) }
+    }
+
+    /** Apps in which the hotkey works. */
+    fun getTargetApps(context: Context): Set<String> =
+        prefs(context).getStringSet("target_apps", null) ?: setOf("com.instagram.android")
+
+    fun setTargetApps(context: Context, apps: Set<String>) {
+        prefs(context).edit { putStringSet("target_apps", apps) }
+    }
 
     /**
      * Returns the set of resolution keys (e.g. "720x1280") that are checked for the tile.
@@ -21,9 +39,7 @@ object ResolutionControl {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val saved = prefs.getStringSet(KEY_TILE_SET, null)
         if (saved != null) return saved
-        // Default: toggle between the first two (1:1 and 3:4)
-        val default = allResolutions().take(2).map { it.toKey() }.toSet()
-        return default
+        return DefaultResolutions.defaultKeys
     }
 
     fun setTileSet(context: Context, keys: Set<String>) {
@@ -45,8 +61,8 @@ object ResolutionControl {
     /** Resolutions used by the quick tile – only the checked ones. */
     fun resolutions(context: Context): List<Resolution> {
         val keys = getTileSet(context)
-        val filtered = allResolutions().filter { keys.contains(it.toKey()) }
-        return filtered.ifEmpty { allResolutions().take(1) }
+        val filtered = allResolutions(context).filter { keys.contains(it.toKey()) }
+        return filtered.ifEmpty { allResolutions(context).take(1) }
     }
 
     fun getCurrentIndex(context: Context): Int =

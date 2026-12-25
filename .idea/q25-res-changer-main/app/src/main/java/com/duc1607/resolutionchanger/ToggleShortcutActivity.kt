@@ -9,7 +9,7 @@ import android.util.Log
 
 class ToggleShortcutActivity : Activity() {
     companion object {
-        private const val MIN_DUP_INTERVAL_MS = 750L // ignore duplicates within this window
+        private const val MIN_DUP_INTERVAL_MS = 1500L // ignore duplicates within this window
         private var lastIntentSignature: String? = null
         private var lastIntentTimestamp: Long = 0L
     }

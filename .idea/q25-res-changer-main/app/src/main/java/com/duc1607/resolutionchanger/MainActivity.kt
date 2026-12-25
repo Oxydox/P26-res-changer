@@ -2,6 +2,7 @@ package com.duc1607.resolutionchanger
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Point
 import android.os.Bundle
@@ -29,6 +30,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -249,11 +251,17 @@ fun changeResolutionWithIWindowManager(
 @Composable
 fun MainScreen() {
     var showDialog by remember { mutableStateOf(false) }
-    var resolutions by remember { mutableStateOf(DefaultResolutions.all) }
+    var device by remember { mutableStateOf("") }
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
     val activity = context as? MainActivity
+    if (device.isEmpty()) device = ResolutionControl.getDevice(context)
+    var resolutions by remember(device) {
+        mutableStateOf(DefaultResolutions.forDevice(device))
+    }
+    var showAppPicker by remember { mutableStateOf(false) }
+    var targetApps by remember { mutableStateOf(ResolutionControl.getTargetApps(context)) }
 
     // Tile-set state – which resolutions are checked for the quick tile
     var tileSet by remember { mutableStateOf(ResolutionControl.getTileSet(context)) }
@@ -283,7 +291,7 @@ fun MainScreen() {
             TopAppBar(
                 title = {
                     Text(
-                        text = "Resolution Changer for P26",
+                        text = "Resolution Changer for $device",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold
                     )
@@ -302,6 +310,20 @@ fun MainScreen() {
                 .padding(innerPadding)
                 .padding(16.dp)
         ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("P26", "Q25").forEach { name ->
+                    FilterChip(
+                        selected = device == name,
+                        onClick = {
+                            ResolutionControl.setDevice(context, name)
+                            device = name
+                        },
+                        label = { Text(name) })
+                }
+                TextButton(onClick = { showAppPicker = true }) {
+                    Text("Hotkey apps (${targetApps.size})")
+                }
+            }
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
@@ -339,6 +361,16 @@ fun MainScreen() {
             )
         }
 
+        if (showAppPicker) {
+            AppPickerDialog(
+                selected = targetApps,
+                onChange = {
+                    ResolutionControl.setTargetApps(context, it)
+                    targetApps = it
+                },
+                onDismiss = { showAppPicker = false })
+        }
+
         if (showDialog) {
             CreateResolutionDialog(
                 onDismiss = { showDialog = false },
@@ -355,6 +387,40 @@ fun MainScreen() {
             )
         }
     }
+}
+
+@Composable
+fun AppPickerDialog(selected: Set<String>, onChange: (Set<String>) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val apps = remember {
+        val pm = context.packageManager
+        val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        pm.queryIntentActivities(launcher, 0)
+            .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+            .filter { it.first != context.packageName }
+            .distinctBy { it.first }
+            .sortedBy { it.second.lowercase() }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Hotkey works in") },
+        text = {
+            LazyColumn {
+                items(apps) { (packageName, label) ->
+                    val checked = packageName in selected
+                    fun flip() = onChange(if (checked) selected - packageName else selected + packageName)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { flip() },
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Checkbox(checked = checked, onCheckedChange = { flip() })
+                        Text(label)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } }
+    )
 }
 
 @Composable
